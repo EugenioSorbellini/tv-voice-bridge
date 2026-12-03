@@ -1,7 +1,5 @@
 # TV Voice Bridge
 
-[![Coverage](https://raw.githubusercontent.com/eyal1izhaki/tv-voice-bridge/python-coverage-comment-action-data/badge.svg)](https://github.com/eyal1izhaki/tv-voice-bridge/tree/python-coverage-comment-action-data)
-
 Talk to your Android TV from a Home Assistant dashboard, using the microphone on your phone, tablet or computer. The TV receives your speech as if you had used its own remote's microphone.
 
 - **Assistant:** hold the card's button, speak and release; the TV's voice assistant answers. Nothing reaches the TV until you release, so you can still cancel: press Escape or switch away from the page.

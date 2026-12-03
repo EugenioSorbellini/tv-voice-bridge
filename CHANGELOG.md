@@ -8,7 +8,7 @@ Fork of [EugenioSorbellini/tv-voice-bridge](https://github.com/EugenioSorbellini
 - New listening sheet (`frontend/tv-voice-listen.mjs`), loaded on every dashboard: four animated dots that follow the microphone level, opened by the `tv-voice-bridge-listen` DOM event, HA's `ll-custom` event or `window.tvVoiceBridge.listen()`. It closes when the TV app stops listening and shows errors in plain words.
 - Hebrew translations for the card, the sheet and the integration; the release check and card tests compare all three languages.
 - In-app voice findings from the NVIDIA Shield are recorded in `docs/protocol.md`.
-- CI actions are pinned to commit SHAs. The manifest, README links and coverage badge point to the fork.
+- CI actions are pinned to commit SHAs. The coverage badge step is removed, so CI only reads the repository; coverage still prints in the test log. The manifest and README links point to the fork.
 
 
 ## 1.3.1 — 2026-10-25
