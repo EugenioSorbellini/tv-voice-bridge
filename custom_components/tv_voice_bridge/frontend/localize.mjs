@@ -45,9 +45,17 @@ export const languages = {
       "no_audio": "No audio from the microphone. Check the microphone and try again.",
       "disconnected": "Connection interrupted. Try again.",
       "unknown_command": "TV Voice Bridge is not ready. Reload after restarting Home Assistant.",
-      "capture_failed": "Microphone capture failed. Try again."
+      "capture_failed": "Microphone capture failed. Try again.",
+      "no_app_listening": "The TV app is not listening. Move the focus onto the app's mic icon on the TV (close its listening screen if it is already open), then try again."
     },
-    "description": "Browser microphone for an already-paired Android TV"
+    "description": "Browser microphone for an already-paired Android TV",
+    "listen": {
+      "starting": "Connecting to the TV…",
+      "listening": "Listening…",
+      "stopping": "Searching…",
+      "hint": "Tap anywhere to finish",
+      "close": "Close"
+    }
   },
   "it": {
     "title": "Parla alla TV",
@@ -95,9 +103,75 @@ export const languages = {
       "no_audio": "Nessun audio dal microfono. Controlla il microfono e riprova.",
       "disconnected": "Connessione interrotta. Riprova.",
       "unknown_command": "Il servizio voce non è ancora disponibile. Ricarica dopo il riavvio di Home Assistant.",
-      "capture_failed": "Registrazione dal microfono non riuscita. Riprova."
+      "capture_failed": "Registrazione dal microfono non riuscita. Riprova.",
+      "no_app_listening": "L’app della TV non è in ascolto. Sposta lo stato attivo sull’icona del microfono dell’app sulla TV (chiudi la schermata di ascolto se è già aperta) e riprova."
     },
-    "description": "Microfono del browser per una TV Android già associata"
+    "description": "Microfono del browser per una TV Android già associata",
+    "listen": {
+      "starting": "Collegamento alla TV…",
+      "listening": "In ascolto…",
+      "stopping": "Ricerca…",
+      "hint": "Tocca un punto qualsiasi per terminare",
+      "close": "Chiudi"
+    }
+  },
+  "he": {
+    "title": "דבר לטלוויזיה",
+    "release": "שחרר כדי לשלוח",
+    "stop": "עצור ושלח",
+    "starting": "מפעיל את המיקרופון…",
+    "sending": "שולח…",
+    "hold_hint": "החזק כדי לדבר, שחרר כדי לשלוח.",
+    "toggle_hint": "לחץ כדי להקליט, לחץ שוב כדי לשלוח.",
+    "accessible_hint": "עם טכנולוגיות מסייעות אפשר גם ללחוץ פעם אחת כדי להקליט ופעם נוספת כדי לשלוח.",
+    "permission_hint": "אשר גישה למיקרופון כשתתבקש.",
+    "recording": "דבר עכשיו · {seconds} / {limit} שנ׳",
+    "connecting": "מתחבר לטלוויזיה ושולח…",
+    "uploading": "שולח אודיו לטלוויזיה…",
+    "sent": "האודיו נשלח. המתן לתגובה בטלוויזיה.",
+    "cancelled": "ההקלטה בוטלה.",
+    "level": "עוצמת המיקרופון",
+    "entity": "שלט Android TV",
+    "activation": "התנהגות הכפתור",
+    "hold": "החזק כדי לדבר",
+    "toggle": "לחץ כדי להתחיל/לעצור",
+    "editor": "מיקרופון TV Voice",
+    "errors": {
+      "unauthorized": "אין לך הרשאה לשלוט בטלוויזיה הזו.",
+      "busy": "המיקרופון של הטלוויזיה הזו כבר בשימוש.",
+      "invalid_target": "בחר שלט Android TV מוגדר.",
+      "select_target": "בחר טלוויזיה בהגדרות הכרטיס.",
+      "invalid_request": "בקשה קולית לא תקינה. נסה שוב.",
+      "invalid_audio": "העברת האודיו נקטעה. נסה שוב.",
+      "delivery_failed": "האודיו לא הגיע לטלוויזיה. נסה שוב.",
+      "session_ended": "הסשן הקולי בטלוויזיה הסתיים. נסה שוב.",
+      "session_timeout": "תם הזמן לחיבור לטלוויזיה. נסה שוב.",
+      "recording_limit": "הגעת למגבלת ההקלטה של 15 שניות.",
+      "unavailable": "אין חיבור לקול בטלוויזיה. בדוק את הטלוויזיה ואת הצימוד של Android TV Remote.",
+      "voice_unsupported": "הטלוויזיה הזו לא מצהירה על תמיכה בקול.",
+      "unsupported_version": "הכרטיס לא מעודכן. רענן את הדף כדי לטעון את הגרסה הנוכחית.",
+      "pairing_required": "צמד קודם את הטלוויזיה עם האינטגרציה Android TV Remote.",
+      "different_target": "הוסף רשומת אינטגרציה נפרדת לטלוויזיה אחרת.",
+      "secure_context": "פתח את Home Assistant ב-HTTPS בדפדפן עם תמיכה במיקרופון.",
+      "microphone_denied": "הגישה למיקרופון נחסמה. אפשר אותה בהרשאות הדפדפן או האפליקציה.",
+      "microphone_missing": "אין מיקרופון זמין במכשיר הזה.",
+      "microphone_busy": "המיקרופון בשימוש של אפליקציה אחרת. סגור אותה ונסה שוב.",
+      "audio_blocked": "הדפדפן חסם את האודיו. לחץ שוב על המיקרופון.",
+      "browser_unsupported": "הדפדפן הזה לא תומך בהקלטת מיקרופון דרך AudioWorklet.",
+      "no_audio": "לא התקבל אודיו מהמיקרופון. בדוק את המיקרופון ונסה שוב.",
+      "disconnected": "החיבור נקטע. נסה שוב.",
+      "unknown_command": "TV Voice Bridge עדיין לא מוכן. טען מחדש אחרי הפעלה מחדש של Home Assistant.",
+      "capture_failed": "הקלטת המיקרופון נכשלה. נסה שוב.",
+      "no_app_listening": "האפליקציה בטלוויזיה לא מקשיבה. העבר את הפוקוס לאייקון המיקרופון של האפליקציה בטלוויזיה (וסגור את מסך ההאזנה אם הוא כבר פתוח), ונסה שוב."
+    },
+    "description": "מיקרופון מהדפדפן לטלוויזיית Android שכבר צומדה",
+    "listen": {
+      "starting": "מתחבר לטלוויזיה…",
+      "listening": "מקשיב…",
+      "stopping": "מחפש…",
+      "hint": "הקש במקום כלשהו כדי לסיים",
+      "close": "סגור"
+    }
   }
 };
 export function localize(language, key, values = {}) {

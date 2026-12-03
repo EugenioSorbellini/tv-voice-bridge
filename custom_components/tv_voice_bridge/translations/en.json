@@ -118,6 +118,9 @@
     },
     "capture_failed": {
       "message": "Microphone capture failed. Try again."
+    },
+    "no_app_listening": {
+      "message": "The TV app is not listening. Move the focus onto the app's mic icon on the TV (close its listening screen if it is already open), then try again."
     }
   }
 }

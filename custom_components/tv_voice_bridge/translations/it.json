@@ -118,6 +118,9 @@
     },
     "capture_failed": {
       "message": "Registrazione dal microfono non riuscita. Riprova."
+    },
+    "no_app_listening": {
+      "message": "L’app della TV non è in ascolto. Sposta lo stato attivo sull’icona del microfono dell’app sulla TV (chiudi la schermata di ascolto se è già aperta) e riprova."
     }
   }
 }

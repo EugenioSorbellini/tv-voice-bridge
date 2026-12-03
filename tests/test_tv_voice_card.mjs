@@ -517,6 +517,7 @@ for (const key of [' ', 'Enter']) {
 // falls back to English; Italian strings interpolate seconds and limit.
 const keys = object => Object.entries(object).flatMap(([key, value]) => typeof value === 'object' ? keys(value).map(child => key + '.' + child) : [key]).sort();
 assert.deepEqual(keys(languages.it), keys(languages.en));
+assert.deepEqual(keys(languages.he), keys(languages.en));
 assert.equal(localize('fr-FR', 'title'), 'Speak to TV');
 assert.equal(localize('it-IT', 'recording', { seconds: 2, limit: 15 }), 'Parla ora · 2 / 15 s');
 console.log('Voice card: binary privacy/ownership, hold/release, late handshake, cap, worklet cleanup, accessibility and localization passed.');

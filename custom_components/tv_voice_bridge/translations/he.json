@@ -1,0 +1,126 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "TV Voice Bridge",
+        "description": "בחר שלט Android TV שכבר צומד. ההגדרה לא מפעילה את המיקרופון או את העוזר בטלוויזיה.",
+        "data": {
+          "remote_entity": "שלט Android TV"
+        }
+      },
+      "reconfigure": {
+        "title": "TV Voice Bridge",
+        "data": {
+          "remote_entity": "שלט Android TV"
+        }
+      }
+    },
+    "error": {
+      "invalid_target": "בחר שלט Android TV מוגדר.",
+      "pairing_required": "צמד קודם את הטלוויזיה עם האינטגרציה Android TV Remote.",
+      "pairing_not_found": "האינטגרציה Android TV Remote מחוברת, אבל קובצי הצימוד שלה לא נמצאים איפה ש-TV Voice Bridge מצפה להם. עדכן את TV Voice Bridge.",
+      "different_target": "הוסף רשומת אינטגרציה נפרדת לטלוויזיה אחרת."
+    },
+    "abort": {
+      "already_configured": "הטלוויזיה הזו כבר מוגדרת.",
+      "no_android_tv": "לא נמצאה טלוויזיה של Android TV Remote. הגדר וצמד קודם את הטלוויזיה עם האינטגרציה Android TV Remote, ואז הוסף את TV Voice Bridge.",
+      "reconfigure_successful": "ההגדרות עודכנו.",
+      "unique_id_mismatch": "הוסף רשומת אינטגרציה נפרדת לטלוויזיה אחרת."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "remote_entity": "שלט Android TV"
+        }
+      }
+    },
+    "error": {
+      "invalid_target": "בחר שלט Android TV מוגדר.",
+      "pairing_required": "צמד קודם את הטלוויזיה עם האינטגרציה Android TV Remote.",
+      "pairing_not_found": "האינטגרציה Android TV Remote מחוברת, אבל קובצי הצימוד שלה לא נמצאים איפה ש-TV Voice Bridge מצפה להם. עדכן את TV Voice Bridge.",
+      "different_target": "הוסף רשומת אינטגרציה נפרדת לטלוויזיה אחרת."
+    }
+  },
+  "exceptions": {
+    "unauthorized": {
+      "message": "אין לך הרשאה לשלוט בטלוויזיה הזו."
+    },
+    "busy": {
+      "message": "המיקרופון של הטלוויזיה הזו כבר בשימוש."
+    },
+    "invalid_target": {
+      "message": "בחר שלט Android TV מוגדר."
+    },
+    "select_target": {
+      "message": "בחר טלוויזיה בהגדרות הכרטיס."
+    },
+    "invalid_request": {
+      "message": "בקשה קולית לא תקינה. נסה שוב."
+    },
+    "invalid_audio": {
+      "message": "העברת האודיו נקטעה. נסה שוב."
+    },
+    "delivery_failed": {
+      "message": "האודיו לא הגיע לטלוויזיה. נסה שוב."
+    },
+    "session_ended": {
+      "message": "הסשן הקולי בטלוויזיה הסתיים. נסה שוב."
+    },
+    "session_timeout": {
+      "message": "תם הזמן לחיבור לטלוויזיה. נסה שוב."
+    },
+    "recording_limit": {
+      "message": "הגעת למגבלת ההקלטה של 15 שניות."
+    },
+    "unavailable": {
+      "message": "אין חיבור לקול בטלוויזיה. בדוק את הטלוויזיה ואת הצימוד של Android TV Remote."
+    },
+    "voice_unsupported": {
+      "message": "הטלוויזיה הזו לא מצהירה על תמיכה בקול."
+    },
+    "pairing_required": {
+      "message": "צמד קודם את הטלוויזיה עם האינטגרציה Android TV Remote."
+    },
+    "pairing_not_found": {
+      "message": "האינטגרציה Android TV Remote מחוברת, אבל קובצי הצימוד שלה לא נמצאים איפה ש-TV Voice Bridge מצפה להם. עדכן את TV Voice Bridge."
+    },
+    "different_target": {
+      "message": "הוסף רשומת אינטגרציה נפרדת לטלוויזיה אחרת."
+    },
+    "secure_context": {
+      "message": "פתח את Home Assistant ב-HTTPS בדפדפן עם תמיכה במיקרופון."
+    },
+    "microphone_denied": {
+      "message": "הגישה למיקרופון נחסמה. אפשר אותה בהרשאות הדפדפן או האפליקציה."
+    },
+    "microphone_missing": {
+      "message": "אין מיקרופון זמין במכשיר הזה."
+    },
+    "microphone_busy": {
+      "message": "המיקרופון בשימוש של אפליקציה אחרת. סגור אותה ונסה שוב."
+    },
+    "audio_blocked": {
+      "message": "הדפדפן חסם את האודיו. לחץ שוב על המיקרופון."
+    },
+    "browser_unsupported": {
+      "message": "הדפדפן הזה לא תומך בהקלטת מיקרופון דרך AudioWorklet."
+    },
+    "no_audio": {
+      "message": "לא התקבל אודיו מהמיקרופון. בדוק את המיקרופון ונסה שוב."
+    },
+    "disconnected": {
+      "message": "החיבור נקטע. נסה שוב."
+    },
+    "unknown_command": {
+      "message": "TV Voice Bridge עדיין לא מוכן. טען מחדש אחרי הפעלה מחדש של Home Assistant."
+    },
+    "capture_failed": {
+      "message": "הקלטת המיקרופון נכשלה. נסה שוב."
+    },
+    "no_app_listening": {
+      "message": "האפליקציה בטלוויזיה לא מקשיבה. העבר את הפוקוס לאייקון המיקרופון של האפליקציה בטלוויזיה (וסגור את מסך ההאזנה אם הוא כבר פתוח), ונסה שוב."
+    }
+  }
+}

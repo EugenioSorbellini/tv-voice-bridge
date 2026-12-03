@@ -2,6 +2,7 @@ import { baseStyles } from './styles.mjs';
 import { defineWhenReady } from './define.mjs';
 import { localize } from './localize.mjs';
 import './tv-voice-card-editor.js';
+import { install as installListen } from './tv-voice-listen.mjs';
 
 const SAMPLE_RATE = 16000;
 const MAX_SECONDS = 15;
@@ -469,6 +470,8 @@ export class TVVoiceCard extends HTMLElement {
 }
 
 defineWhenReady('tv-voice-card', TVVoiceCard);
+// Tap-to-talk for TV apps, callable from any card (see tv-voice-listen.mjs).
+installListen();
 window.customCards = window.customCards || [];
 if (!window.customCards.some(card => card.type === 'tv-voice-card')) {
   window.customCards.push({ type: 'tv-voice-card', name: 'TV Voice Bridge', preview: true,

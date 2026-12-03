@@ -7,12 +7,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 import logging
 import secrets
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 
 from .client import TvVoiceClient
-from .const import BINARY_HEADER_BYTES, MAX_CHUNK_BYTES, MAX_TERMINAL_ERRORS, TERMINAL_ERROR_SECONDS
+from .const import (
+    BINARY_HEADER_BYTES,
+    MAX_CHUNK_BYTES,
+    MAX_TERMINAL_ERRORS,
+    MODE_ASSISTANT,
+    TERMINAL_ERROR_SECONDS,
+)
 from .errors import VoiceError
 from .session import VoiceSession
 from .target import Target, resolve_target
@@ -125,8 +131,14 @@ class BridgeManager:
         )
 
     async def start(
-        self, connection: ActiveConnection, request_id: str, entity_id: str | None
+        self,
+        connection: ActiveConnection,
+        request_id: str,
+        entity_id: str | None,
+        mode: str = MODE_ASSISTANT,
+        on_end: Callable[[dict[str, Any]], None] | None = None,
     ) -> SessionRecord:
+        """Open a session; on_end gets the session result once, when it closes."""
         if self.shutting_down:
             raise VoiceError("unavailable")
         entry_id, target = self.target(entity_id)
@@ -156,6 +168,11 @@ class BridgeManager:
                 self._remember_error(record)
             else:
                 self.hass.loop.call_soon(connection.subscriptions.pop, subscription, None)
+            if on_end is not None:
+                try:
+                    on_end(session.result())
+                except Exception as error:
+                    _LOGGER.debug("Voice end notification failed (%s)", type(error).__name__)
 
         def disconnected() -> None:
             self.sessions.pop(session, None)
@@ -169,7 +186,9 @@ class BridgeManager:
                 on_voice_close=on_voice_close,
             )
 
-        session = VoiceSession(open_client, release, self.hass.loop, on_disconnect=disconnected)
+        session = VoiceSession(
+            open_client, release, self.hass.loop, on_disconnect=disconnected, mode=mode
+        )
         record = SessionRecord(connection, entry_id, target, token, request_id, session)
         self.records[token] = record
         self.sessions[session] = entry_id

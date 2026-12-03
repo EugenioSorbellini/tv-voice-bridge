@@ -7,6 +7,7 @@ import pytest
 
 from custom_components.tv_voice_bridge import client as client_module
 from custom_components.tv_voice_bridge.client import TvVoiceClient, VoiceStream
+from custom_components.tv_voice_bridge.const import MAX_BYTES
 from custom_components.tv_voice_bridge.errors import VoiceError
 from custom_components.tv_voice_bridge.session import VoiceSession
 from tests.upstream_schema_pb2 import RemoteMessage, Varint
@@ -572,3 +573,203 @@ async def test_tv_close_after_our_end_is_still_reported(wire):
     receive(client, server_close())
     closed.assert_called_once_with()
     assert client.voice_closed_by_tv
+
+
+# App mode: OK on an app's focused mic, live forwarding, the TV decides the end.
+
+KEYCODE_DPAD_CENTER = 23
+
+
+def app_offer(session_id=1):
+    """An in-app offer, as the Shield sends it for YouTube: no package list."""
+    message = RemoteMessage()
+    message.remote_voice_begin.session_id = session_id
+    return message
+
+
+async def start_app_session(wire, *, offer=True, mode="app"):
+    """Run a real VoiceSession in app mode and answer its key press with an offer."""
+    opened = []
+
+    def open_client(on_voice_close):
+        client, transport, frames = wire(on_voice_close)
+        handshake(client)
+        frames.clear()
+        client.async_connect = AsyncMock()
+        opened.append((client, transport, frames))
+        return client
+
+    released = Mock()
+    session = VoiceSession(open_client, released, mode=mode)
+    client, transport, frames = opened[0]
+    with patch("custom_components.tv_voice_bridge.session.VOICE_READY_DELAY", 0):
+        task = asyncio.create_task(session.start())
+        for _ in range(20):
+            await asyncio.sleep(0)
+            if frames:
+                break
+        key = RemoteMessage.FromString(messages(frames)[0]).remote_key_inject
+        if offer:
+            receive(client, app_offer() if mode == "app" else server_begin())
+        await task
+    frames.clear()
+    return session, released, client, transport, frames, key
+
+
+async def test_app_mode_presses_ok_and_accepts_an_offer_without_packages(wire):
+    """App mode presses OK, and an in-app offer with no package list opens voice.
+
+    Starts an app-mode session; the TV answers the key press with a voice-begin for
+    session 1 that lists no packages, as the Shield does for YouTube.
+
+    Verifies: the key is DPAD_CENTER (23) as a short press, never SEARCH; voice opens on
+    session 1, so the voice-begin reply was sent; the mode is recorded.
+    """
+    session, _, client, _, _, key = await start_app_session(wire)
+    assert (key.key_code, key.direction) == (KEYCODE_DPAD_CENTER, DIRECTION_SHORT)
+    assert session.stream is not None and session.stream.session_id == 1
+    assert client.session_id == 1
+    assert session.mode == "app" and session.live
+    session.close()
+
+
+async def test_assistant_mode_still_presses_search(wire):
+    """The default mode is unchanged: it presses SEARCH and buffers audio.
+
+    Starts a session without a mode, answers with an Assistant offer and feeds audio.
+
+    Verifies: the key is SEARCH (84); fed audio is held, not sent; the result reports
+    ended_by_tv False.
+    """
+    session, _, _, _, frames, key = await start_app_session(wire, mode="assistant")
+    assert key.key_code == KEYCODE_SEARCH
+    session.feed(bytes(3200))
+    assert not frames and len(session.buffer) == 3200
+    assert session.close()["ended_by_tv"] is False
+
+
+async def test_app_mode_forwards_each_chunk_as_it_arrives(wire):
+    """App mode sends each chunk to the TV at once, unchanged.
+
+    Feeds two 3200-byte chunks of distinct audio.
+
+    Verifies: each feed sends exactly one raw field-31 frame carrying that chunk, in
+    order; nothing is held in the buffer; forwarded and received bytes both count 6400.
+    """
+    session, _, _, _, frames, _ = await start_app_session(wire)
+    first, second = b"\x01\x02" * 1600, b"\x03\x04" * 1600
+    session.feed(first)
+    assert messages(frames) == [b"\xfa\x01\x80\x19" + first]
+    session.feed(second)
+    assert messages(frames)[1] == b"\xfa\x01\x80\x19" + second
+    assert not session.buffer
+    assert session.forwarded_bytes == session.total_bytes == 6400
+    session.close()
+
+
+async def test_app_mode_tv_close_mid_stream_is_a_normal_end(wire):
+    """The TV closing voice is how app mode normally ends, without an error.
+
+    Feeds one chunk, then the TV closes session 1 (the app heard the end of speech);
+    then more audio arrives.
+
+    Verifies: the session closes with no error and ended_by_tv set; the owner is
+    released once; no voice-end is sent after the TV's close; later audio is refused
+    with session_ended and never sent.
+    """
+    session, released, _, transport, frames, _ = await start_app_session(wire)
+    session.feed(bytes(3200))
+    frames.clear()
+    receive(session.remote, server_close(1))
+    assert session.closed and session.error is None and session.ended_by_tv
+    released.assert_called_once()
+    assert not frames
+    transport.close.assert_called_once()
+    with pytest.raises(VoiceError, match="session_ended"):
+        session.feed(bytes(3200))
+    assert not frames
+    assert session.result()["ended_by_tv"] is True
+
+
+async def test_app_mode_user_stop_sends_voice_end_only(wire):
+    """Stopping in app mode ends voice; the audio has already been sent.
+
+    Feeds one chunk, then submits as the stop command does.
+
+    Verifies: after the audio, only a voice-end for session 1 follows; nothing is
+    re-sent from a buffer; the result reports the forwarded bytes and no error.
+    """
+    session, _, _, _, frames, _ = await start_app_session(wire)
+    session.feed(bytes(3200))
+    frames.clear()
+    result = session.close(flush=True)
+    sent = [RemoteMessage.FromString(raw) for raw in messages(frames)]
+    assert len(sent) == 1 and sent[0].remote_voice_end.session_id == 1
+    assert result["forwarded_bytes"] == 3200
+    assert result["error"] is None and not result["ended_by_tv"]
+
+
+async def test_app_mode_without_a_listening_app_fails_clearly(wire):
+    """No offer after OK means no app is listening: start fails with no_app_listening.
+
+    Starts an app-mode session with the offer timeout shortened to 10 ms and no TV offer.
+
+    Verifies: start raises no_app_listening; the session is closed and released; the
+    TV connection is closed.
+    """
+    opened = []
+
+    def open_client(on_voice_close):
+        client, transport, _ = wire(on_voice_close)
+        handshake(client)
+        client.async_connect = AsyncMock()
+        opened.append(transport)
+        return client
+
+    released = Mock()
+    session = VoiceSession(open_client, released, mode="app")
+    with (
+        patch("custom_components.tv_voice_bridge.session.VOICE_READY_DELAY", 0),
+        patch("custom_components.tv_voice_bridge.session.APP_OFFER_TIMEOUT", 0.01),
+        pytest.raises(VoiceError, match="no_app_listening"),
+    ):
+        await session.start()
+    assert session.closed and session.stream is None
+    released.assert_called_once()
+    opened[0].close.assert_called()
+
+
+async def test_app_mode_byte_limit_ends_voice(wire):
+    """The 15-second cap also bounds live forwarding, and ends voice on the TV.
+
+    Feeds chunks up to exactly 15 s of audio, then one more.
+
+    Verifies: the extra chunk raises recording_limit and is never sent; a voice-end is
+    sent; the result reports recording_limit and 15 s forwarded.
+    """
+    session, _, _, _, frames, _ = await start_app_session(wire)
+    for _ in range(MAX_BYTES // 16000):
+        session.feed(bytes(16000))
+    frames.clear()
+    with pytest.raises(VoiceError, match="recording_limit"):
+        session.feed(bytes(3200))
+    sent = [RemoteMessage.FromString(raw) for raw in messages(frames)]
+    assert [message.HasField("remote_voice_end") for message in sent] == [True]
+    assert session.result()["error"] == "recording_limit"
+    assert session.forwarded_bytes == MAX_BYTES
+
+
+async def test_app_mode_failed_send_reports_delivery_failed(wire):
+    """A transport that can no longer send ends the live session as delivery_failed.
+
+    Marks the transport as closing, then feeds a chunk.
+
+    Verifies: feed raises delivery_failed; the session is closed with that error and
+    no bytes count as forwarded.
+    """
+    session, _, _, transport, _, _ = await start_app_session(wire)
+    transport.is_closing.return_value = True
+    with pytest.raises(VoiceError, match="delivery_failed"):
+        session.feed(bytes(3200))
+    assert session.closed and session.error == "delivery_failed"
+    assert session.forwarded_bytes == 0

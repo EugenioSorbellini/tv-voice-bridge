@@ -3,7 +3,7 @@
 Verifies: the version matches across manifest.json, pyproject.toml, package.json and
 const.py, and the release tag when given; the manifest has its required fields and
 config_flow; hacs.json declares Home Assistant 2026.10.2; LICENSE, README.md and the brand
-icon exist; English and Italian translations have the same keys; custom_components holds
+icon exist; English, Italian and Hebrew translations have the same keys; custom_components holds
 only tv_voice_bridge; no .pem, .key or .pyc file is bundled; frontend modules don't use
 the deprecated createScriptProcessor and every relative import resolves to a bundled file.
 """
@@ -48,9 +48,10 @@ def main() -> None:
 
     languages = [
         json.loads((component / f"translations/{language}.json").read_text())
-        for language in ("en", "it")
+        for language in ("en", "it", "he")
     ]
-    assert keys(languages[0]) == keys(languages[1]), "Translation keys differ"
+    for language in languages[1:]:
+        assert keys(languages[0]) == keys(language), "Translation keys differ"
     assert [path.name for path in (root / "custom_components").iterdir() if path.is_dir()] == [
         "tv_voice_bridge"
     ]

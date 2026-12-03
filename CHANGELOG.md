@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0-alpha.1 — unreleased (fork)
+
+Fork of [EugenioSorbellini/tv-voice-bridge](https://github.com/EugenioSorbellini/tv-voice-bridge) 1.3.1.
+
+- New `app` mode for `tv_voice_bridge/start`: tap-to-talk voice search inside TV apps such as YouTube. The bridge presses OK on the app's focused mic, accepts in-app voice offers without a package list, forwards audio live in 100 ms chunks and treats the TV's voice close as the normal end. `start` in `app` mode is a subscription with `listening`, `ended` and `error` events. A new error, `no_app_listening`, reports that nothing on the TV started recording within 3 s. `assistant` stays the default and is unchanged.
+- New listening sheet (`frontend/tv-voice-listen.mjs`), loaded on every dashboard: four animated dots that follow the microphone level, opened by the `tv-voice-bridge-listen` DOM event, HA's `ll-custom` event or `window.tvVoiceBridge.listen()`. It closes when the TV app stops listening and shows errors in plain words.
+- Hebrew translations for the card, the sheet and the integration; the release check and card tests compare all three languages.
+- In-app voice findings from the NVIDIA Shield are recorded in `docs/protocol.md`.
+- CI actions are pinned to commit SHAs. The manifest, README links and coverage badge point to the fork.
+
+
 ## 1.3.1 — 2026-10-25
 
 - README: a My Home Assistant button opens the repository in HACS in one click.

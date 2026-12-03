@@ -525,3 +525,189 @@ async def test_tv_voice_close_removes_binary_handler_and_returns_owned_error(
     assert result["error"]["code"] == "session_ended"
     await client.close()
     await other.close()
+
+
+async def start_app(client, request_id="a" * 32, **extra):
+    """Start an app-mode subscription; return its id and the first event."""
+    response = await call(
+        client, type=DOMAIN + "/start", request_id=request_id, mode="app", **extra
+    )
+    assert response["success"] and response["result"] is None
+    event = await client.receive_json()
+    assert event["id"] == response["id"] and event["type"] == "event"
+    return response["id"], event["event"]
+
+
+@pytest.mark.asyncio
+async def test_app_mode_streams_live_and_reports_the_tv_end(hass_ws_client, bridge):
+    """App mode: subscription, OK key, live frames, and the TV's close as the end event.
+
+    Starts with mode app, sends one 3200-byte binary frame and checks it with progress,
+    then the TV closes voice (the app heard the end of speech).
+
+    Verifies: the result only acknowledges the subscription; a listening event carries
+    the session parameters with 3200-byte chunks; the client pressed OK (23); the frame
+    reached the TV before any stop; the TV's close yields one ended event with no error,
+    ended_by_tv and the forwarded bytes; the record and subscription are removed.
+    """
+    manager, entity, remotes = bridge
+    client = await hass_ws_client()
+    msg_id, listening = await start_app(client, remote_entity=entity)
+    assert listening["type"] == "listening" and listening["mode"] == "app"
+    assert listening["chunk_bytes"] == 3200 and listening["protocol_version"] == 2
+    remotes[0].start_voice.assert_awaited_once_with(23)
+    pcm = b"\x10\x20" * 1600
+    await client.send_bytes(frame(listening, pcm))
+    progress = await call(
+        client, type=DOMAIN + "/progress", session_id=listening["session_id"], sequence=1
+    )
+    assert progress["result"]["received_bytes"] == len(pcm)
+    remotes[0].start_voice.return_value.send_chunk.assert_called_once_with(pcm)
+    record = manager.records[listening["session_id"]]
+    connection = record.connection
+    record.session._tv_closed()
+    ended = await client.receive_json()
+    assert ended["id"] == msg_id
+    assert ended["event"]["type"] == "ended"
+    assert ended["event"]["error"] is None and ended["event"]["ended_by_tv"] is True
+    assert ended["event"]["forwarded_bytes"] == len(pcm)
+    await asyncio.sleep(0)
+    assert not manager.records
+    assert msg_id not in connection.subscriptions
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_app_mode_stop_ends_voice_and_sends_one_end_event(hass_ws_client, bridge):
+    """A user stop in app mode ends voice; the subscription then ends once.
+
+    Starts in app mode, sends a frame and stops with the matching byte count.
+
+    Verifies: one ended event with no error arrives, then the stop result with the
+    forwarded bytes; voice-end was sent to the TV; no second terminal event follows.
+    """
+    manager, _, remotes = bridge
+    client = await hass_ws_client()
+    msg_id, listening = await start_app(client)
+    await client.send_bytes(frame(listening, bytes(3200)))
+    await client.send_json_auto_id(
+        {"type": DOMAIN + "/stop", "session_id": listening["session_id"], "expected_bytes": 3200}
+    )
+    ended = await client.receive_json()
+    assert ended["id"] == msg_id and ended["event"]["type"] == "ended"
+    assert ended["event"]["error"] is None and not ended["event"]["ended_by_tv"]
+    result = await client.receive_json()
+    assert result["success"] and result["result"]["forwarded_bytes"] == 3200
+    remotes[0].start_voice.return_value.end.assert_called_once()
+    # The next reply belongs to a new command, not a stray event.
+    assert (await call(client, type=DOMAIN + "/list"))["success"]
+    assert not manager.records
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_app_mode_reports_no_app_listening_and_frees_the_tv(hass_ws_client, bridge):
+    """Without a listening app, app mode ends with a no_app_listening error event.
+
+    The TV never offers voice after OK; the offer timeout is shortened to 10 ms. Then
+    starts again with a TV that does offer.
+
+    Verifies: the subscription is acknowledged, then one error event carries
+    no_app_listening; no record or session remains; an unexpected failure is reported
+    as unavailable without its message; the next start succeeds.
+    """
+    manager, _, remotes = bridge
+    client = await hass_ws_client()
+
+    async def no_offer(key):
+        await asyncio.Event().wait()
+
+    with (
+        patch("custom_components.tv_voice_bridge.session.APP_OFFER_TIMEOUT", 0.01),
+        patch("custom_components.tv_voice_bridge.manager.TvVoiceClient") as factory,
+    ):
+        factory.return_value = Mock(
+            is_voice_enabled=True,
+            async_connect=AsyncMock(),
+            start_voice=no_offer,
+            disconnect=Mock(return_value=False),
+        )
+        _, event = await start_app(client)
+    assert event == {"type": "error", "code": "no_app_listening"}
+    assert not manager.records and not manager.sessions
+    with patch.object(BridgeManager, "start", side_effect=RuntimeError("secret detail")):
+        _, event = await start_app(client, request_id="d" * 32)
+    assert event == {"type": "error", "code": "unavailable"}
+    _, event = await start_app(client, request_id="b" * 32)
+    assert event["type"] == "listening"
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_app_mode_unsubscribe_cancels_and_permission_is_checked(hass_ws_client, bridge):
+    """Unsubscribing cancels an app-mode session; start still checks permission.
+
+    Starts in app mode and unsubscribes. Then starts again without permission to
+    control the TV.
+
+    Verifies: unsubscribing closes the session, ends voice on the TV and removes the
+    record, with no event sent to the closed subscription; the unauthorized start is acknowledged and then ends with an unauthorized
+    error event, without connecting to the TV.
+    """
+    manager, _, remotes = bridge
+    client = await hass_ws_client()
+    msg_id, listening = await start_app(client)
+    response = await call(client, type="unsubscribe_events", subscription=msg_id)
+    assert response["success"]
+    assert not manager.records
+    remotes[0].start_voice.return_value.end.assert_called_once()
+    with patch.object(BridgeManager, "allowed", return_value=False):
+        _, event = await start_app(client, request_id="c" * 32)
+    assert event == {"type": "error", "code": "unauthorized"}
+    assert len(remotes) == 1
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_mode_is_validated_and_defaults_to_assistant(hass_ws_client, bridge):
+    """The mode option accepts assistant or app, and defaults to assistant.
+
+    Starts with an unknown mode, then with no mode, then with mode assistant.
+
+    Verifies: the unknown mode is rejected by the schema without connecting; without a
+    mode the reply is the assistant session result and the TV's SEARCH path runs
+    (start_voice with no key); explicit assistant behaves the same.
+    """
+    manager, _, remotes = bridge
+    client = await hass_ws_client()
+    response = await call(client, type=DOMAIN + "/start", request_id="1" * 32, mode="search")
+    assert response["error"]["code"] == "invalid_format"
+    assert not remotes
+    for request_id, extra in (("2" * 32, {}), ("3" * 32, {"mode": "assistant"})):
+        response = await call(client, type=DOMAIN + "/start", request_id=request_id, **extra)
+        assert response["result"]["chunk_bytes"] == 8192
+        remotes[-1].start_voice.assert_awaited_once_with()
+        await call(client, type=DOMAIN + "/cancel", request_id=request_id)
+    assert not manager.records
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_app_mode_connection_close_cleans_up(hass_ws_client, bridge):
+    """Closing the WebSocket ends a live app-mode session.
+
+    Starts in app mode, then closes the client connection.
+
+    Verifies: the session is closed, voice is ended and no record remains.
+    """
+    manager, _, remotes = bridge
+    client = await hass_ws_client()
+    _, listening = await start_app(client)
+    session = manager.records[listening["session_id"]].session
+    await client.close()
+    for _ in range(50):
+        if session.closed:
+            break
+        await asyncio.sleep(0.01)
+    assert session.closed and not manager.records
+    remotes[0].start_voice.return_value.end.assert_called_once()

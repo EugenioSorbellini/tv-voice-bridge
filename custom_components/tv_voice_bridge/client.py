@@ -28,6 +28,7 @@ IDLE_TIMEOUT = 16.0
 MAX_MESSAGE_BYTES = 1 << 20
 
 KEYCODE_SEARCH = 84
+KEYCODE_DPAD_CENTER = 23
 DIRECTION_SHORT = 3
 
 # Remote Service feature flags, as androidtvremote2 0.3.2 names them.
@@ -163,21 +164,25 @@ class TvVoiceClient(asyncio.Protocol):
         if self._started not in done:
             raise VoiceError("unavailable")
 
-    async def start_voice(self) -> VoiceStream:
-        """Press SEARCH, wait for the TV's voice offer, then send the configured begin.
+    async def start_voice(self, key_code: int = KEYCODE_SEARCH) -> VoiceStream:
+        """Press a key, wait for the TV's voice offer, then send the configured begin.
 
+        SEARCH asks the Assistant to listen. DPAD_CENTER selects an app's focused mic:
+        the Remote Service offers voice to the last remote that sent a key, and only
+        when the app starts recording. In-app offers carry no package list.
         Waits until the offer or a disconnect; callers bound it with asyncio.timeout.
         """
         if self.transport is None or self.transport.is_closing():
             raise VoiceError("unavailable")
         if self._voice_offer is not None or self.session_id is not None:
             raise VoiceError("busy")
+        # Armed before the key: the offer can arrive in the next read.
         self._voice_offer = self._loop.create_future()
         try:
-            search = ClientMessage()
-            search.key_inject.key_code = KEYCODE_SEARCH
-            search.key_inject.direction = DIRECTION_SHORT
-            self.send(search)
+            key = ClientMessage()
+            key.key_inject.key_code = key_code
+            key.key_inject.direction = DIRECTION_SHORT
+            self.send(key)
             done, _ = await asyncio.wait(
                 (self._voice_offer, self.closed), return_when=asyncio.FIRST_COMPLETED
             )

@@ -10,7 +10,17 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 import probatio as vol
 
-from .const import CHUNK_BYTES, DOMAIN, MAX_BYTES, MAX_SECONDS, SAMPLE_RATE
+from .const import (
+    CHUNK_BYTES,
+    DOMAIN,
+    LIVE_CHUNK_BYTES,
+    MAX_BYTES,
+    MAX_SECONDS,
+    MODE_APP,
+    MODE_ASSISTANT,
+    MODES,
+    SAMPLE_RATE,
+)
 from .errors import VoiceError
 from .manager import BridgeManager
 
@@ -33,12 +43,16 @@ def _error(connection: websocket_api.ActiveConnection, message: dict[str, Any], 
         "type": DOMAIN + "/start",
         vol.Required("request_id"): TOKEN,
         vol.Optional("remote_entity"): cv.entity_id,
+        vol.Optional("mode", default=MODE_ASSISTANT): vol.In(MODES),
     }
 )
 @websocket_api.async_response
 async def start(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, message: dict[str, Any]
 ) -> None:
+    if message["mode"] == MODE_APP:
+        await _start_app(hass, connection, message)
+        return
     try:
         record = await _manager(hass).start(
             connection, message["request_id"], message.get("remote_entity")
@@ -61,6 +75,69 @@ async def start(
             "max_bytes": MAX_BYTES,
             "protocol_version": 2,
         },
+    )
+
+
+async def _start_app(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, message: dict[str, Any]
+) -> None:
+    """App mode is a subscription, because the TV decides when listening ends.
+
+    The result only acknowledges the subscription. Events follow: "listening" with
+    the session parameters, then exactly one terminal event, "ended" with the
+    session result or "error" with a code. Unsubscribing cancels the session.
+    """
+    manager = _manager(hass)
+    msg_id = message["id"]
+    request_id = message["request_id"]
+    listening = False
+
+    def finish(payload: dict[str, Any]) -> None:
+        """Send the one terminal event: startup's failure, or on_end after listening."""
+        # HA removes the subscription before calling unsubscribe: then nobody listens.
+        if connection.subscriptions.get(msg_id) is not unsubscribe:
+            return
+        connection.send_message(websocket_api.event_message(msg_id, payload))
+        # Not during HA's own iteration over subscriptions at disconnect.
+        hass.loop.call_soon(connection.subscriptions.pop, msg_id, None)
+
+    def on_end(result: dict[str, Any]) -> None:
+        # Before "listening", startup reports its own failure below.
+        if listening:
+            finish({"type": "ended", **result})
+
+    def unsubscribe() -> None:
+        manager.cancel(connection, request_id)
+
+    connection.subscriptions[msg_id] = unsubscribe
+    connection.send_result(msg_id)
+    try:
+        record = await manager.start(
+            connection, request_id, message.get("remote_entity"), MODE_APP, on_end
+        )
+    except VoiceError as error:
+        finish({"type": "error", "code": error.code})
+        return
+    except Exception as error:
+        _LOGGER.warning("Cannot start TV voice (%s)", type(error).__name__)
+        finish({"type": "error", "code": "unavailable"})
+        return
+    listening = True
+    connection.send_message(
+        websocket_api.event_message(
+            msg_id,
+            {
+                "type": "listening",
+                "session_id": record.token,
+                "binary_handler_id": record.binary_id,
+                "sample_rate": SAMPLE_RATE,
+                "chunk_bytes": LIVE_CHUNK_BYTES,
+                "max_seconds": MAX_SECONDS,
+                "max_bytes": MAX_BYTES,
+                "protocol_version": 2,
+                "mode": MODE_APP,
+            },
+        )
     )
 
 

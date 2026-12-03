@@ -8,13 +8,16 @@ from collections.abc import Callable
 import sys
 from typing import Any
 
-from .client import TvVoiceClient, VoiceStream
+from .client import KEYCODE_DPAD_CENTER, TvVoiceClient, VoiceStream
 from .const import (
+    APP_OFFER_TIMEOUT,
     CHUNK_BYTES,
     CONNECT_TIMEOUT,
     FIRST_AUDIO_TIMEOUT,
     MAX_BYTES,
     MAX_CHUNK_BYTES,
+    MODE_APP,
+    MODE_ASSISTANT,
     SESSION_TIMEOUT,
     UPLOAD_IDLE_SECONDS,
     VOICE_READY_DELAY,
@@ -27,7 +30,12 @@ ClientFactory = Callable[[Callable[[], None]], TvVoiceClient]
 
 
 class VoiceSession:
-    """Own every task and transport, including late startup and graceful close."""
+    """Own every task and transport, including late startup and graceful close.
+
+    In assistant mode (the default) audio is held until submission. In app mode
+    each chunk is forwarded as it arrives, and the TV closing the session is the
+    normal end: the app heard the end of speech.
+    """
 
     def __init__(
         self,
@@ -35,7 +43,11 @@ class VoiceSession:
         on_close: Callable[[], None],
         loop: asyncio.AbstractEventLoop | None = None,
         on_disconnect: Callable[[], None] = lambda: None,
+        mode: str = MODE_ASSISTANT,
     ) -> None:
+        self.mode = mode
+        self.live = mode == MODE_APP
+        self.ended_by_tv = False
         self.remote = open_client(self._tv_closed)
         self.on_close = on_close
         self.on_disconnect = on_disconnect
@@ -85,8 +97,16 @@ class VoiceSession:
                 raise VoiceError("cancelled")
             if not self.remote.is_voice_enabled:
                 raise VoiceError("voice_unsupported")
-            async with asyncio.timeout(VOICE_START_TIMEOUT):
-                stream = await self.remote.start_voice()
+            if self.live:
+                try:
+                    async with asyncio.timeout(APP_OFFER_TIMEOUT):
+                        stream = await self.remote.start_voice(KEYCODE_DPAD_CENTER)
+                except TimeoutError:
+                    # OK selected nothing that records, or the app was already listening.
+                    raise VoiceError("no_app_listening") from None
+            else:
+                async with asyncio.timeout(VOICE_START_TIMEOUT):
+                    stream = await self.remote.start_voice()
             if self.closed:
                 stream.end()
                 raise VoiceError("cancelled")
@@ -109,15 +129,18 @@ class VoiceSession:
     def _tv_closed(self) -> None:
         """Stop accepting audio when the TV closes the matching voice session."""
         if not self.closed:
-            self.error = "session_ended"
+            self.ended_by_tv = True
+            if not self.live:
+                self.error = "session_ended"
             self.close()
 
     def feed(self, audio: bytes) -> None:
         """Accept PCM only, with a byte cap independent of network transfer time.
 
-        Audio is held until a non-cancelled close(flush=True). Browsers may upload
-        while still recording, so forwarding nothing earlier keeps cancellation
-        absolute: the TV never receives speech the user abandoned.
+        Assistant mode holds audio until a non-cancelled close(flush=True). Browsers
+        may upload while still recording, so forwarding nothing earlier keeps
+        cancellation absolute: the TV never receives speech the user abandoned.
+        App mode forwards each chunk at once, so cancel cannot recall what was sent.
         """
         if self.closed or self.stream is None:
             raise VoiceError("session_ended")
@@ -133,7 +156,19 @@ class VoiceSession:
         if sys.byteorder == "big":
             samples.byteswap()  # Wire format is PCM16LE.
         self.peak = max(self.peak, max(samples), -min(samples))
-        self.buffer.extend(audio)
+        if not self.live:
+            self.buffer.extend(audio)
+            return
+        try:
+            sent = self.stream.send_chunk(audio)
+        except Exception:
+            sent = False
+        if not sent:
+            # A TV close already closed the session, so feed() refused above.
+            self.error = "delivery_failed"
+            self.close()
+            raise VoiceError("delivery_failed")
+        self.forwarded_bytes += len(audio)
 
     def close(self, flush: bool = False) -> dict[str, Any]:
         """End audio once, then immediately begin graceful transport shutdown."""
@@ -225,4 +260,5 @@ class VoiceSession:
             "peak": self.peak,
             "delivery_failed": self.delivery_failed,
             "error": self.error,
+            "ended_by_tv": self.ended_by_tv,
         }
